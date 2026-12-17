@@ -3,7 +3,7 @@ pandas
 numpy
 plotly
 streamlit-option-menu
-chess
+chess>=1.11,<2  # 2.0 changed the API (chess.svg.Arrow missing on Streamlit Cloud)
 google-genai
 requests
 groq
