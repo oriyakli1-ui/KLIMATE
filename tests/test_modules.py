@@ -137,7 +137,10 @@ def test_gemini_call_disables_thinking_and_rejects_truncated_answers(monkeypatch
             return pytypes.SimpleNamespace(text="A full answer.", candidates=[cand])
 
     def fake_client(finish):
-        return lambda api_key: pytypes.SimpleNamespace(models=FakeModels(finish))
+        def make(api_key, http_options=None):
+            seen["api_version"] = getattr(http_options, "api_version", None)
+            return pytypes.SimpleNamespace(models=FakeModels(finish))
+        return make
 
     monkeypatch.setattr(llm, "st", pytypes.SimpleNamespace(secrets={"GEMINI_API_KEY": "k"}))
     import google.genai as genai
@@ -146,6 +149,7 @@ def test_gemini_call_disables_thinking_and_rejects_truncated_answers(monkeypatch
     assert llm._gemini("hi", 300) == "A full answer."
     assert seen["config"].thinking_config.thinking_budget == 0
     assert seen["config"].max_output_tokens >= 800
+    assert seen["api_version"] == "v1beta"   # google-genai 3.x defaults to v1, which rejects system_instruction
 
     monkeypatch.setattr(genai, "Client", fake_client("FinishReason.MAX_TOKENS"))
     try:
