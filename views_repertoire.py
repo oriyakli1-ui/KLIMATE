@@ -1,0 +1,143 @@
+"""My Repertoire page: three openings per colour, where they leak points, and the fixed line to learn."""
+from __future__ import annotations
+
+import html
+
+import chess
+import chess.svg
+import pandas as pd
+import streamlit as st
+
+import analytics
+import repertoire
+from ga import queue_event
+from uci import UciEngine
+from views_insights import CYAN, GREEN, RED
+
+DEPTH = 14
+_ICON = {"error": "❌", "plan": "🧭", "inconsistent": "🔁"}
+_TITLE = {"error": "Move to fix", "plan": "Plan problem", "inconsistent": "Pick one move"}
+_VERDICT = {"leak": ("Leaking points", RED), "strong": ("A strength", GREEN), "normal": ("Normal for you", CYAN),
+            "watch": ("Below your average (not enough games to be sure)", "#F59E0B")}
+
+
+def _engine_fn(engine: UciEngine):
+    def analyse(fen: str):
+        cp, best = engine.analyse(fen, DEPTH)
+        return (None if cp is None else cp / 100.0), best
+    return repertoire.cached(analyse)
+
+
+def _board(fen: str, colour: str, arrows=(), lastmove=None, size: int = 300) -> None:
+    board = chess.Board(fen)
+    svg = chess.svg.board(board=board, arrows=list(arrows), lastmove=lastmove, size=size,
+                          orientation=chess.WHITE if colour == "white" else chess.BLACK)
+    st.markdown(f"<div style='display:flex;justify-content:center'>{svg}</div>", unsafe_allow_html=True)
+
+
+def _move(fen: str, san: str):
+    try:
+        return chess.Board(fen).parse_san(san)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _fix(fix: repertoire.Fix, colour: str, key: str) -> None:
+    c1, c2 = st.columns([1, 1.3])
+    with c1:
+        arrows = []
+        mine = _move(fix.fen, fix.your_move) if fix.your_move else None
+        best = _move(fix.fen, fix.best_move) if fix.best_move else None
+        if mine and fix.kind == "error":
+            arrows.append(chess.svg.Arrow(mine.from_square, mine.to_square, color="#EF4444cc"))
+        if best:
+            arrows.append(chess.svg.Arrow(best.from_square, best.to_square, color="#22C55Ecc"))
+        _board(fix.fen, colour, arrows, size=260)
+    with c2:
+        st.markdown(f"**{_ICON[fix.kind]} {_TITLE[fix.kind]}**")
+        st.write(fix.text)
+        if fix.kind == "error":
+            st.caption("Red arrow: your usual move. Green arrow: the move to learn.")
+
+
+def _line_player(sit: repertoire.Situation, key: str) -> None:
+    moves = sit.recommended
+    labels = [repertoire.move_text(moves[: i + 1]).split(" ")[-1] if i % 2 else f"{i // 2 + 1}.{moves[i]}"
+              for i in range(len(moves))]
+    idx = st.select_slider("Step through the line", options=list(range(len(moves))), value=len(moves) - 1,
+                           format_func=lambda i: labels[i], key=f"rep_line_{key}")
+    board = chess.Board()
+    last = None
+    for san in moves[: idx + 1]:
+        last = board.parse_san(san)
+        board.push(last)
+    _board(board.fen(), sit.colour, lastmove=last, size=320)
+
+
+def _situation(sit: repertoire.Situation, key: str) -> None:
+    label, colour_hex = _VERDICT[sit.verdict]
+    base_label = "White" if sit.colour == "white" else "Black"
+    st.markdown(
+        f"<div style='background:#1E293B;border-left:4px solid {colour_hex};border-radius:10px;padding:0.9rem 1.1rem;margin:0.8rem 0 0.4rem'>"
+        f"<div style='font-weight:700;color:#F8FAFC;font-size:1.05rem'>{html.escape(repertoire.move_text(sit.path))}"
+        f" &nbsp;·&nbsp; {html.escape(sit.name)}</div>"
+        f"<div style='color:#CBD5E1;margin-top:0.25rem'>{sit.games} games ({sit.share:.0%} of your {base_label} games) · "
+        f"score {sit.score:.0%} (your {base_label} average {sit.baseline:.0%}) · "
+        f"<span style='color:{colour_hex};font-weight:600'>{label}</span></div></div>",
+        unsafe_allow_html=True,
+    )
+    if sit.games < repertoire.MIN_NODE:
+        st.caption("Few games so far: treat this as a first look.")
+    if sit.fixes:
+        for i, fix in enumerate(sit.fixes):
+            _fix(fix, sit.colour, f"{key}_{i}")
+    else:
+        st.success("Your usual moves here are sound: keep them. Nothing to fix in the first moves.")
+    with st.expander("📖 Your repertoire line to learn", expanded=not sit.fixes):
+        st.markdown(f"`{repertoire.move_text(sit.recommended)}`")
+        st.caption("Your own moves where they are sound, the fixes where not, and your opponents' most common replies "
+                   "(engine moves where your games run out).")
+        _line_player(sit, key)
+
+
+def render_repertoire(games_df: pd.DataFrame, username: str) -> None:
+    st.markdown("### 📚 My Repertoire")
+    st.caption("Your three most played openings as White and as Black, read move by move from your games: where you "
+               "lose points, the one move to fix, and the line to learn. Your own moves are kept wherever they are sound.")
+    path = analytics._find_stockfish()
+    if not path:
+        st.info("This page needs a Stockfish engine, which is installed on the live site (set STOCKFISH_PATH to use it locally).")
+        return
+    store = st.session_state.get("repertoire")
+    fresh = store and store["user"] == username and store["games"] == len(games_df)
+    if not fresh:
+        st.caption(f"Ready to read {len(games_df)} games. More history gives better advice (the full history loads in the background).")
+        if not st.button("Analyse my openings", type="primary", key="rep_run"):
+            return
+        with st.spinner("Reading your openings move by move with Stockfish (10-40 seconds)…"):
+            engine = UciEngine(path)
+            try:
+                report = repertoire.build_report(games_df, username, _engine_fn(engine))
+            finally:
+                engine.close()
+        st.session_state["repertoire"] = store = {"user": username, "games": len(games_df), "report": report}
+        n_fix = sum(len(s.fixes) for sits in report.values() for s in sits)
+        queue_event("repertoire_run", games=len(games_df), fixes=n_fix)
+        st.rerun()
+    report = store["report"]
+    if not report["white"] and not report["black"]:
+        st.warning("Not enough games in any opening yet. Load more history or play a few more games.")
+        return
+    tab_w, tab_b = st.tabs(["♔ As White", "♚ As Black"])
+    for tab, colour in ((tab_w, "white"), (tab_b, "black")):
+        with tab:
+            sits = report[colour]
+            if not sits:
+                st.info(f"Not enough games as {colour} yet.")
+                continue
+            covered = sum(s.share for s in sits)
+            st.caption(f"These {len(sits)} openings cover {covered:.0%} of your games as {colour}.")
+            for i, sit in enumerate(sits):
+                _situation(sit, f"{colour}_{i}")
+    st.caption("Engine: Stockfish at a fixed depth. A move is flagged only when it gives away 0.7+ pawns; a position is "
+               "flagged only when your score there is clearly below your average for that colour.")

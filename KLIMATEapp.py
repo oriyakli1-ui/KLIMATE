@@ -14,6 +14,7 @@ import nav
 import coach
 import views_coach
 import views_features
+import views_repertoire
 import views_info
 import views_insights
 from data_engine import ChessComAPIError, fetch_games
@@ -333,6 +334,8 @@ def _dashboard() -> None:
         views_features.render_play_now(st.session_state["enriched"], username, _tz(), lambda: _refresh_games(username))
     elif page == "scout":
         views_features.render_scout(st.session_state["enriched"], all_games, username, _tz())
+    elif page == "repertoire":
+        views_repertoire.render_repertoire(all_games, username)
     elif page == "openingcheck":
         views_features.render_opening_check(games_df, username)
     elif page == "time":
