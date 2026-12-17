@@ -4,7 +4,7 @@ numpy
 plotly
 streamlit-option-menu
 chess>=1.11,<2  # 2.0 changed the API (chess.svg.Arrow missing on Streamlit Cloud)
-google-genai
+google-genai>=1.30,<3  # 3.x switched the default API to v1 (system_instruction rejected)
 requests
 groq
 pillow

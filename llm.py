@@ -41,7 +41,8 @@ def _gemini(prompt: str, max_tokens: int) -> str:
     from google import genai
     from google.genai import types
 
-    client = genai.Client(api_key=st.secrets["GEMINI_API_KEY"])
+    # v1beta explicitly: google-genai 3.x defaults to v1, which rejects system_instruction (broke the live site)
+    client = genai.Client(api_key=st.secrets["GEMINI_API_KEY"], http_options=types.HttpOptions(api_version="v1beta"))
     resp = client.models.generate_content(
         model=GEMINI_MODEL,
         contents=prompt,
