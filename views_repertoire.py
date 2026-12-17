@@ -100,6 +100,37 @@ def _situation(sit: repertoire.Situation, key: str) -> None:
         _line_player(sit, key)
 
 
+def render_top_fix_card(username: str) -> None:
+    """One line on the Overview pointing back to the main tool: the most valuable opening fix."""
+    store = st.session_state.get("repertoire")
+    if not store or store["user"] != username:
+        return
+    top = repertoire.top_fix(store["report"])
+    if top is None:
+        return
+    sit, fix = top
+    side = "White" if sit.colour == "white" else "Black"
+    st.markdown(
+        f"<div style='background:#1E293B;border-left:4px solid #06B6D4;border-radius:10px;padding:0.9rem 1.1rem;margin:0.4rem 0 1rem'>"
+        f"<div style='color:#06B6D4;font-size:0.75rem;font-weight:700;letter-spacing:0.12em'>YOUR #1 OPENING FIX · AS {side.upper()}</div>"
+        f"<div style='color:#F8FAFC;margin-top:0.3rem'>{html.escape(fix.text)}</div>"
+        f"<div style='color:#94A3B8;margin-top:0.3rem;font-size:0.85rem'>Full repertoire: 📚 Openings → My Repertoire</div></div>",
+        unsafe_allow_html=True,
+    )
+
+
+def job_key(username: str, games_df: pd.DataFrame) -> str:
+    return f"rep:{username.lower()}:{len(games_df)}"
+
+
+def run_report(games_df: pd.DataFrame, username: str, path: str, progress=None):
+    engine = UciEngine(path)
+    try:
+        return repertoire.build_report(games_df, username, _engine_fn(engine), progress=progress)
+    finally:
+        engine.close()
+
+
 def render_repertoire(games_df: pd.DataFrame, username: str) -> None:
     st.markdown("### 📚 My Repertoire")
     st.caption("Your three most played openings as White and as Black, read move by move from your games: where you "
@@ -110,16 +141,18 @@ def render_repertoire(games_df: pd.DataFrame, username: str) -> None:
         return
     store = st.session_state.get("repertoire")
     fresh = store and store["user"] == username and store["games"] == len(games_df)
+    if not fresh and st.session_state.get("rep_job") and st.session_state.get("history_job") is None:
+        st.info("⏳ Building your repertoire from your games with Stockfish. It appears here in a few seconds, keep this page open.")
+        return
+    if not fresh and st.session_state.get("history_job"):
+        st.info("⏳ Loading your older games first, so the repertoire is built from your whole history. This takes a few seconds.")
+        return
     if not fresh:
         st.caption(f"Ready to read {len(games_df)} games. More history gives better advice (the full history loads in the background).")
         if not st.button("Analyse my openings", type="primary", key="rep_run"):
             return
         with st.spinner("Reading your openings move by move with Stockfish (10-40 seconds)…"):
-            engine = UciEngine(path)
-            try:
-                report = repertoire.build_report(games_df, username, _engine_fn(engine))
-            finally:
-                engine.close()
+            report = run_report(games_df, username, path)
         st.session_state["repertoire"] = store = {"user": username, "games": len(games_df), "report": report}
         n_fix = sum(len(s.fixes) for sits in report.values() for s in sits)
         queue_event("repertoire_run", games=len(games_df), fixes=n_fix)

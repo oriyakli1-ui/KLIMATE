@@ -356,13 +356,29 @@ def recommended_line(roots: Dict[str, Node], colour: str, path: List[str], fixes
     return line
 
 
-def build_report(games: pd.DataFrame, username: str, analyse: Analyse) -> Dict[str, List[Situation]]:
+def build_report(games: pd.DataFrame, username: str, analyse: Analyse,
+                 progress: Optional[Callable[[int, int], None]] = None) -> Dict[str, List[Situation]]:
     """Three situations per colour, each with fixes and a recommended line."""
     roots = build_trees(games, username)
-    out: Dict[str, List[Situation]] = {}
-    for colour in ("white", "black"):
-        out[colour] = [analyse_situation(roots, colour, p, analyse) for p, _ in pick_situations(roots, colour)]
+    todo = [(colour, p) for colour in ("white", "black") for p, _ in pick_situations(roots, colour)]
+    out: Dict[str, List[Situation]] = {"white": [], "black": []}
+    for i, (colour, p) in enumerate(todo, start=1):
+        out[colour].append(analyse_situation(roots, colour, p, analyse))
+        if progress:
+            progress(i, len(todo))
     return out
+
+
+def top_fix(report: Dict[str, List[Situation]]) -> Optional[Tuple[Situation, Fix]]:
+    """The single most valuable thing to learn: the most frequent move error, else the most frequent plan problem."""
+    best = None
+    for sits in report.values():
+        for s in sits:
+            for f in s.fixes:
+                rank = ({"error": 0, "plan": 1, "inconsistent": 2}[f.kind], -f.games)
+                if best is None or rank < best[0]:
+                    best = (rank, s, f)
+    return (best[1], best[2]) if best else None
 
 
 def cached(analyse: Analyse) -> Analyse:

@@ -69,7 +69,7 @@ def test_training_plan_has_seven_days_and_uses_evidence(games_factory):
 
 
 def test_strings_format_and_fall_back():
-    assert strings.t("analyze") == "Analyze DNA"
+    assert strings.t("analyze") == "Build my repertoire"
     assert strings.t("missing_key") == "missing_key"
     assert strings.t("games_loaded", n=5) == "5 games loaded"
     item = {"key": "x", "params": {}, "title": "T", "detail": "D"}

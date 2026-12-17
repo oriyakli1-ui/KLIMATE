@@ -8,6 +8,7 @@ from __future__ import annotations
 import streamlit as st
 from streamlit_option_menu import option_menu
 
+import analytics
 import background
 import insights
 import nav
@@ -36,12 +37,12 @@ PLATFORMS = {"Chess.com": "chesscom", "Lichess": "lichess"}
 MAX_AUTO_COACH_JOBS = 2      # engine analyses started automatically at the same time (free hosting has little CPU)
 HOW_IT_WORKS = [
     ("1", "Enter your username", "Chess.com or Lichess — whichever you play on."),
-    ("2", "We read your public games", "A few seconds to a minute for history. Nothing is stored or shared."),
-    ("3", "See what's costing you points", "Tilt, time trouble, and openings, measured — not guessed."),
+    ("2", "We read every opening you played", "Move by move, checked by Stockfish. Nothing is stored or shared."),
+    ("3", "Learn your fixed repertoire", "Three openings as White, three as Black: keep what works, fix what leaks."),
 ]
 VALUE_CARDS = [
-    ("📏", "Measured, not guessed", "Every number is checked against the raw Chess.com data and shown with its uncertainty."),
-    ("🪙", "Your habits in rating points", "See what tilt, late nights and time scrambles actually cost you."),
+    ("🎯", "Built from your games", "Not a generic course: the openings you and your opponents actually play, at your level."),
+    ("🩹", "Keep what works, fix what leaks", "Your sound moves stay. Only the move that costs you points changes, with the reason."),
     ("🔒", "Free and private", "Reads your public games only. Nothing is stored."),
 ]
 
@@ -78,8 +79,9 @@ def _landing() -> None:
         platform = PLATFORMS[platform_label]
         username_input = st.text_input(f"{platform_label} username", value=st.query_params.get("user", ""), placeholder=t("username_ph"))
         with st.expander(t("history")):
-            months = st.select_slider(t("months_back"), options=[3, 6, 12, 24], value=6)
-            max_games = st.select_slider(t("max_games"), options=[100, 300, 500, 1000], value=500)
+            # a repertoire needs many games per opening: read a year by default (loads in the background)
+            months = st.select_slider(t("months_back"), options=[3, 6, 12, 24], value=12)
+            max_games = st.select_slider(t("max_games"), options=[100, 300, 500, 1000, 2000], value=1000)
         analyze_clicked = st.button(t("analyze"), width="stretch")
         st.caption("Press Enter or the button. Loading takes a few seconds; the first run for a new player can take up to a minute. Public games only; nothing is stored. Not affiliated with Chess.com or Lichess.")
 
@@ -193,7 +195,7 @@ def _sidebar(games_df, enriched, username: str):
             colour = st.radio(t("colour"), COLOUR_OPTIONS, horizontal=True, key="flt_color", format_func=lambda c: t(c.lower()))
             st.caption(t("games_loaded", n=len(games_df)))
         if st.button("Load someone else", key="reset_user"):
-            for key in ("data_loaded", "games_df", "enriched", "username", "opening_eval", "coach", "coach_summary", "history_job", "coach_job"):
+            for key in ("data_loaded", "games_df", "enriched", "username", "opening_eval", "coach", "coach_summary", "history_job", "coach_job", "repertoire", "rep_job"):
                 st.session_state.pop(key, None)
             st.rerun()
     return page_labels[label], time_classes, colour
@@ -249,13 +251,44 @@ def _apply_coach(username: str) -> None:
             st.rerun(scope="app")   # refresh the Action Center, which depends on the engine state
 
 
+def _start_repertoire_job(all_games, username: str) -> None:
+    """Build My Repertoire in the background as soon as the full history is in (it is the main tool)."""
+    if st.session_state.get("history_job") or st.session_state.get("rep_job"):
+        return
+    store = st.session_state.get("repertoire")
+    if store and store["user"] == username and store["games"] == len(all_games):
+        return
+    path = analytics._find_stockfish()
+    if not path or background.running("rep:") >= MAX_AUTO_COACH_JOBS:
+        return      # no engine or busy server: the page offers its own button
+    key = views_repertoire.job_key(username, all_games)
+    background.start(key, lambda progress, g=all_games, u=username, p=path: views_repertoire.run_report(g, u, p, progress))
+    st.session_state["rep_job"] = {"key": key, "games": len(all_games)}
+
+
+def _apply_repertoire(username: str) -> None:
+    info = st.session_state.get("rep_job")
+    job = background.get(info["key"]) if info else None
+    if job is None or job.status == "running":
+        return
+    st.session_state.pop("rep_job", None)
+    if job.status == "done" and job.result is not None:
+        st.session_state["repertoire"] = {"user": username, "games": info["games"], "report": job.result}
+        n_fix = sum(len(s.fixes) for sits in job.result.values() for s in sits)
+        queue_event("repertoire_auto_ready", games=info["games"], fixes=n_fix)
+        st.toast("Your opening repertoire is ready (📚 Openings).", icon="📚")
+        st.rerun(scope="app")
+
+
 def _background_status(username: str) -> None:
     """One slim line while the full history or the engine analysis is still working (polls every 2 s)."""
     def tick() -> None:
         _apply_history(username)
+        _apply_repertoire(username)
         _apply_coach(username)
         lines = []
-        for name, label in (("history_job", "Loading your older games"), ("coach_job", "Analyzing your recent games with Stockfish")):
+        for name, label in (("history_job", "Loading your older games"), ("rep_job", "Building your opening repertoire"),
+                            ("coach_job", "Analyzing your recent games with Stockfish")):
             info = st.session_state.get(name)
             job = background.get(info["key"]) if info else None
             if job is not None and job.status == "running":
@@ -263,7 +296,7 @@ def _background_status(username: str) -> None:
         if lines:
             st.caption("⏳ " + "  |  ".join(lines) + " - you can keep exploring.")
 
-    active = any(st.session_state.get(k) for k in ("history_job", "coach_job"))
+    active = any(st.session_state.get(k) for k in ("history_job", "rep_job", "coach_job"))
     st.fragment(run_every=2 if active else None)(tick)()
 
 
@@ -271,6 +304,8 @@ def _start_coach_job(all_games, username: str) -> None:
     """Begin the engine analysis automatically so the Coach Report is ready when the player gets there."""
     if st.session_state.get("coach_job") or (st.session_state.get("coach") or {}).get("user") == username:
         return
+    if st.session_state.get("history_job") or st.session_state.get("rep_job"):
+        return      # the repertoire (main tool) gets the engine first
     if not coach.stockfish_available() or background.running("coach:") >= MAX_AUTO_COACH_JOBS:
         return      # busy server: the player can still start the analysis from the Coach Report page
     key = f"coach:{username.lower()}:{len(all_games)}"
@@ -294,6 +329,7 @@ def _dashboard() -> None:
         flush_ga_events()
         return
     _export_button(enriched_f, username)
+    _start_repertoire_job(all_games, username)
     _start_coach_job(all_games, username)
     _background_status(username)
 
@@ -312,6 +348,7 @@ def _dashboard() -> None:
     )
 
     if page == "overview":
+        views_repertoire.render_top_fix_card(username)
         views_features.render_home_hero(st.session_state["enriched"], username, _tz())
         views_features.render_action_center(enriched_f, st.session_state["enriched"], username, _tz())
         render_overview_page(enriched_f, username)

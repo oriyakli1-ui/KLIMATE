@@ -107,3 +107,13 @@ def test_watch_verdict_when_clearly_lower_but_not_significant():
     rep = repertoire.build_report(g, "me", fake_engine({}))
     sit = next(s for s in rep["white"] if s.path == ["d4", "g6"])
     assert sit.verdict == "watch"
+
+
+def test_top_fix_prefers_errors_then_frequency():
+    f_plan = repertoire.Fix("plan", ["e4"], "", 40, 0.3, "", 0.0, "", 0.0)
+    f_err_small = repertoire.Fix("error", ["d4"], "", 9, 0.3, "c4", 0.5, "dxe5", 1.2)
+    f_err_big = repertoire.Fix("error", ["d4", "e5"], "", 30, 0.3, "c4", 0.5, "dxe5", 1.2)
+    sit = lambda fixes: repertoire.Situation("white", ["d4"], "x", 50, 0.5, 0.5, 0.0, 0.5, "normal", [], fixes, [])
+    rep = {"white": [sit([f_plan, f_err_small])], "black": [sit([f_err_big])]}
+    assert repertoire.top_fix(rep)[1] is f_err_big
+    assert repertoire.top_fix({"white": [], "black": []}) is None

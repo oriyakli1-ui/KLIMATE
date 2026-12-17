@@ -17,14 +17,16 @@ import streamlit.components.v1 as components
 SITE_URL = "https://klimate.streamlit.app/"
 OG_IMAGE = SITE_URL.rstrip("/") + "/app/static/logo.png"
 
-TITLE = "Klimate — Chess Psychology Analytics"
+TITLE = "Klimate — Your Personal Chess Opening Repertoire"
 DESCRIPTION = (
-    "Klimate analyzes your Chess.com or Lichess games to find the habits that "
-    "actually cost you rating points: tilt, late-night play, time scrambles and "
-    "repeated opening mistakes. Free, reads public games only, nothing is stored."
+    "Klimate reads every opening you played on Chess.com or Lichess, finds the "
+    "moves that cost you points and builds your personal repertoire: three "
+    "openings as White and three as Black, checked by Stockfish. Free, reads "
+    "public games only, nothing is stored."
 )
 KEYWORDS = (
-    "chess analytics, chess psychology, chess tilt, chess rating analysis, "
+    "chess opening repertoire, personal opening repertoire, opening trainer, "
+    "chess opening mistakes, chess analytics, chess tilt, chess rating analysis, "
     "chess.com stats, lichess stats, chess improvement tool, chess coach AI, "
     "chess blunder finder, chess opening analysis"
 )
@@ -39,6 +41,8 @@ STRUCTURED_DATA = {
     "description": DESCRIPTION,
     "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
     "featureList": [
+        "Personal opening repertoire built from your own games (3 as White, 3 as Black)",
+        "Opening mistakes found move by move with Stockfish",
         "Tilt and session-aware performance analysis",
         "Time-management and clock-scramble detection",
         "Opening-by-opening engine evaluation",

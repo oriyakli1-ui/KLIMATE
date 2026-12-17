@@ -12,9 +12,9 @@ STRINGS: Dict[str, str] = {
     "nav_ledger": "Elo Ledger", "nav_playnow": "Play Now", "nav_openingcheck": "Opening Check", "nav_scout": "Opponent Scout", "nav_pro": "Klimate Pro", "nav_trainer": "Blunder Trainer", "nav_repertoire": "My Repertoire",
     "nav_methodology": "Methodology", "nav_weekly": "Weekly Report",
     # landing + sidebar
-    "tagline": "Decode Your Chess DNA. Elevate Your Mental Game.", "username": "Chess.com Username",
+    "tagline": "Your personal opening repertoire, built from your own games.", "username": "Chess.com Username",
     "username_ph": "e.g. oriyakli1", "history": "History to analyze", "months_back": "Months back",
-    "max_games": "Max games", "analyze": "Analyze DNA", "loading": "Analyzing your chess DNA...",
+    "max_games": "Max games", "analyze": "Build my repertoire", "loading": "Reading your games...",
     "err_fetch": "Failed to fetch games for '{user}': {err}",
     "no_games": "No recent games found for '{user}'. Play a few games on Chess.com and try again.",
     "wrapped_btn": "🎁 Generate My Klimate Masterpiece", "filters": "🎛️ Filters", "time_control": "Time control",

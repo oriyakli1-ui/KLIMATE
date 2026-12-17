@@ -13,8 +13,9 @@ def test_navigation_groups_cover_every_page_exactly_once():
                 "coach", "engine", "progress", "plan", "compare", "methodology", "weekly", "scout", "trainer", "pro", "repertoire"}
     assert set(pages) == expected
     assert all(strings.t(f"nav_{p}") != f"nav_{p}" for p in pages)      # every page has a label
-    assert nav.group_of("ledger") == "habits" and nav.group_labels()["🏠 Home"] == "home"
+    assert nav.group_of("ledger") == "habits" and nav.group_labels()["🏠 Overview"] == "home"
     assert nav.pages_of("home")[0][0] == "overview"
+    assert nav.GROUPS[0][0] == "openings" and nav.pages_of("openings")[0][0] == "repertoire"  # main tool opens first
 
 
 def _ledger(reliable=True):

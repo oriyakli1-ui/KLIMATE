@@ -5,9 +5,11 @@ from typing import Dict, List, Tuple
 
 # group key -> (label, [(page key, bootstrap icon), ...]); labels for pages live in strings.py ("nav_<key>")
 GROUPS: List[Tuple[str, str, List[Tuple[str, str]]]] = [
-    ("home", "🏠 Home", [("overview", "house"), ("weekly", "calendar-week"), ("playnow", "lightning-charge")]),
+    # The opening repertoire is the main tool: first section, first page (the page shown after loading).
+    ("openings", "📚 Openings", [("repertoire", "journal-bookmark"), ("openingcheck", "book"), ("scout", "binoculars")]),
+    ("home", "🏠 Overview", [("overview", "house"), ("weekly", "calendar-week"), ("playnow", "lightning-charge")]),
+    ("chess", "♟️ Games", [("coach", "cpu"), ("trainer", "puzzle"), ("blindspots", "bullseye"), ("spatial", "grid-3x3-gap"), ("engine", "motherboard")]),
     ("habits", "🧠 Habits", [("behavior", "activity"), ("ledger", "cash-coin"), ("time", "stopwatch"), ("clock", "clock-history")]),
-    ("chess", "♟️ Chess", [("repertoire", "journal-bookmark"), ("scout", "binoculars"), ("openingcheck", "book"), ("blindspots", "bullseye"), ("spatial", "grid-3x3-gap"), ("coach", "cpu"), ("trainer", "puzzle"), ("engine", "motherboard")]),
     ("growth", "📈 Growth", [("progress", "graph-up"), ("plan", "calendar-check"), ("compare", "people"), ("pro", "stars"), ("methodology", "info-circle")]),
 ]
 
