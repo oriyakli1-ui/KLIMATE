@@ -9,6 +9,7 @@ import pandas as pd
 import streamlit as st
 
 import analytics
+import move_explain
 import repertoire
 from ga import queue_event
 from uci import UciEngine
@@ -72,6 +73,10 @@ def _line_player(sit: repertoire.Situation, key: str) -> None:
         last = board.parse_san(san)
         board.push(last)
     _board(board.fen(), sit.colour, lastmove=last, size=320)
+    if idx >= len(sit.path):
+        mine = (idx % 2 == 0) == (sit.colour == "white")
+        why = move_explain.sentence(moves[idx], move_explain.facts(moves[:idx], moves[idx]))
+        st.caption(("Your move: " if mine else "Opponent's move: ") + why)
 
 
 def _situation(sit: repertoire.Situation, key: str) -> None:

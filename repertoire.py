@@ -28,6 +28,7 @@ import chess
 import chess.pgn
 import pandas as pd
 
+import move_explain
 from metrics import score_result
 
 MAX_PLY = 14            # moves 1-7 of both sides: the opening for a 600-1800 player
@@ -73,6 +74,8 @@ class Fix:
     best_move: str          # recommended move (SAN), "" when none is needed
     loss: float             # pawns given away by the usual move compared with the best one
     text: str = ""
+    refute: List[str] = field(default_factory=list)   # engine line after the old move (errors only)
+    cost: str = ""                                     # what that line costs, e.g. "you lose a pawn"
 
 
 @dataclass
@@ -236,13 +239,21 @@ def _check_move(parent: Node, path: List[str], san: str, colour: str, analyse: A
 def _explain(fix: Fix, colour: str) -> str:
     where = _moves(fix.path)
     if fix.kind == "error":
+        why = move_explain.sentence(fix.best_move, move_explain.facts(fix.path, fix.best_move))
+        punish = ""
+        if fix.refute:
+            board = chess.Board(fix.fen)
+            line = move_explain.line_text(board.fullmove_number, board.turn == chess.WHITE, [fix.your_move] + fix.refute)
+            punish = f" The engine's answer: {line}, and {fix.cost}."
         return (f"After {where} you played {fix.your_move} in {fix.your_share:.0%} of {fix.games} games (score {fix.score:.0%}). "
-                f"The engine prefers {fix.best_move}; your move gives away about {fix.loss:.1f} pawns. Learn {fix.best_move} here.")
+                f"It gives away about {fix.loss:.1f} pawns.{punish} Learn {fix.best_move} instead: {why}")
     if fix.kind == "inconsistent":
         same = fix.best_move == fix.your_move
+        why = move_explain.sentence(fix.best_move, move_explain.facts(fix.path, fix.best_move))
         return (f"After {where} you switch between several moves ({fix.games} games). "
                 + (f"Stick to {fix.best_move}: it is your most played move and as good as the alternatives."
-                   if same else f"Settle on {fix.best_move}: it is one you already play and the soundest of them."))
+                   if same else f"Settle on {fix.best_move}: it is one you already play and the soundest of them.")
+                + f" {why}")
     return (f"After {where} you score {fix.score:.0%} in {fix.games} games, yet the engine finds no clear opening mistake here. "
             "The points go later: study the typical plan of this position rather than more moves.")
 
@@ -312,6 +323,8 @@ def analyse_situation(roots: Dict[str, Node], colour: str, path: List[str], anal
         fixes.append(fix)
 
     for f in fixes:
+        if f.kind == "error" and f.your_move:
+            f.refute, f.cost = move_explain.refutation(f.fen, f.your_move, analyse)
         f.text = _explain(f, colour)
     order = {"error": 0, "plan": 1, "inconsistent": 2}
     fixes.sort(key=lambda f: (order[f.kind], -f.games))

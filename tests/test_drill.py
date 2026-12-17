@@ -76,3 +76,13 @@ def test_card_missed_today_comes_back_after_new_ones():
     state = drill.grade({}, cards[0], False, 100)
     q = drill.todays_queue(cards, state, 100, done_today=0, new_today=1)
     assert q[-1].id == cards[0].id and q[0].id != cards[0].id
+
+
+def test_cards_carry_checked_facts_and_ai_request_limits_moves():
+    cards = drill.build_cards(_report())
+    fix = cards[0]
+    assert fix.facts and "takes the pawn on e5" in fix.facts[0]
+    line = next(c for c in cards if c.answer == "Nf3")
+    assert line.reply == "Qe7" and "The usual reply is Qe7." in line.why
+    prompt, allowed = drill.ai_request(fix)
+    assert "dxe5" in prompt and "c4" in prompt and set(allowed) >= {"dxe5", "c4"}

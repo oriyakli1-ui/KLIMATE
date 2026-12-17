@@ -13,11 +13,12 @@ from __future__ import annotations
 
 import hashlib
 import random
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
 
 import chess
 
+import move_explain
 import repertoire
 
 INTERVALS = [0, 1, 3, 7, 16, 35]     # days until a card in box k is due again
@@ -39,6 +40,10 @@ class Card:
     kind: str               # "fix" | "line"
     why: str
     priority: float         # higher = learn first
+    facts: List[str] = field(default_factory=list)    # checked facts about the answer (for the AI coach)
+    refute: List[str] = field(default_factory=list)   # engine line after the old move (fix cards)
+    cost: str = ""
+    reply: str = ""                                    # usual reply after the answer, if known
 
 
 def card_id(fen: str) -> str:
@@ -64,7 +69,8 @@ def build_cards(report: Dict[str, List["repertoire.Situation"]]) -> List[Card]:
                     cid = card_id(fix.fen)
                     old = fix.your_move if fix.your_move != fix.best_move else ""
                     cards.setdefault(cid, Card(cid, colour, label, list(fix.path), fix.fen, fix.best_move, old, "fix",
-                                               fix.text, 2.0 + sit.share + fix.games / 100.0))
+                                               fix.text, 2.0 + sit.share + fix.games / 100.0,
+                                               move_explain.facts(fix.path, fix.best_move), list(fix.refute), fix.cost))
             usual = sit.usual_line
             for i in range(len(sit.path), len(sit.recommended)):
                 board = _board_after(sit.recommended[:i])
@@ -75,12 +81,24 @@ def build_cards(report: Dict[str, List["repertoire.Situation"]]) -> List[Card]:
                     continue
                 answer = sit.recommended[i]
                 kept = i < len(usual) and usual[:i + 1] == sit.recommended[:i + 1]
-                why = ("You already play this move here: keep it." if kept else
-                       "Part of your fixed line: learn this move here.")
+                card_facts = move_explain.facts(sit.recommended[:i], answer)
+                why = move_explain.sentence(answer, card_facts)
+                why += " You already play it here: keep it." if kept else " It is part of your fixed line."
+                if i + 1 < len(sit.recommended):
+                    why += f" The usual reply is {sit.recommended[i + 1]}."
                 # earlier moves of a line matter more (they come up in more games)
+                reply = sit.recommended[i + 1] if i + 1 < len(sit.recommended) else ""
                 cards[cid] = Card(cid, colour, label, sit.recommended[:i], board.fen(), answer, "", "line", why,
-                                  sit.share + 1.0 / (1 + i - len(sit.path)))
+                                  sit.share + 1.0 / (1 + i - len(sit.path)), card_facts, [], "", reply)
     return sorted(cards.values(), key=lambda c: -c.priority)
+
+
+def ai_request(card: Card) -> Tuple[str, List[str]]:
+    """Prompt for the optional AI coach and the only moves its answer may mention."""
+    refute = " ".join(card.refute)
+    prompt = move_explain.ai_prompt(card.fen, card.answer, card.facts, card.old_move, refute, card.cost, card.reply)
+    allowed = [card.answer, card.old_move, card.reply, *card.refute, *card.path[-2:]]
+    return prompt, [a for a in allowed if a]
 
 
 # ------------------------------------------------------------------ answer choices

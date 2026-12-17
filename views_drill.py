@@ -8,6 +8,8 @@ import chess.svg as chess_svg  # bound directly (see views_repertoire)
 import streamlit as st
 
 import drill
+import llm
+import move_explain
 import repertoire
 from ga import queue_event
 
@@ -40,6 +42,33 @@ def _board(card: drill.Card, arrows=()) -> None:
     svg = chess_svg.board(board=board, arrows=list(arrows), lastmove=last, size=340,
                           orientation=chess.WHITE if card.colour == "white" else chess.BLACK)
     st.markdown(f"<div style='display:flex;justify-content:center'>{svg}</div>", unsafe_allow_html=True)
+
+
+def _ai_coach(card: drill.Card) -> None:
+    """Optional AI rephrasing of the checked facts; hidden when it mentions a move we did not give it."""
+    key = f"drill_ai_{card.id}"
+    if key not in st.session_state:
+        if st.button("🤖 Explain it like a coach", key=f"{key}_btn"):
+            prompt, allowed = drill.ai_request(card)
+            with st.spinner("Asking the coach…"):
+                answer = llm.safe_generate(prompt, 200)
+            if answer in (llm.UNAVAILABLE_MESSAGE, llm.LIMIT_MESSAGE):
+                st.toast(answer)       # not stored: the button stays, so the player can try again
+                return
+            if move_explain.verified(answer, allowed):
+                st.session_state[key] = ("ok", answer)
+            else:
+                st.session_state[key] = ("info", "The coach mentioned a move we could not verify, so its answer is hidden. "
+                                                 "The checked explanation above is complete.")
+            queue_event("drill_ai", ok=st.session_state[key][0] == "ok")
+            st.rerun()
+        return
+    kind, text = st.session_state[key]
+    if kind == "ok":
+        st.info("🤖 " + text)
+        st.caption("Written by AI from the checked facts above; every move it names was verified.")
+    else:
+        st.caption(text)
 
 
 def render_drill(username: str) -> None:
@@ -112,6 +141,7 @@ def render_drill(username: str) -> None:
             else:
                 st.error(f"❌ Your repertoire move here is {card.answer}.")
             st.write(card.why)
+            _ai_coach(card)
             if st.button("Next position ▶", type="primary", key=f"drill_next_{card.id}"):
                 sess["checked"] = None
                 st.rerun()
