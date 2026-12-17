@@ -161,6 +161,7 @@ def render_repertoire(games_df: pd.DataFrame, username: str) -> None:
     if not report["white"] and not report["black"]:
         st.warning("Not enough games in any opening yet. Load more history or play a few more games.")
         return
+    st.info("🎯 Next: **Train My Repertoire** (📚 Openings) drills these lines a few minutes a day, fixes first.")
     tab_w, tab_b = st.tabs(["♔ As White", "♚ As Black"])
     for tab, colour in ((tab_w, "white"), (tab_b, "black")):
         with tab:
