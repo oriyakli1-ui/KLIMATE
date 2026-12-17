@@ -16,3 +16,4 @@ pillow
 # restart marker 6
 # restart marker 7
 # restart marker 8 (enableStaticServing)
+# restart: repertoire page 2026-12-17
