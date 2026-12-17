@@ -4,7 +4,7 @@ from __future__ import annotations
 import html
 
 import chess
-import chess.svg
+import chess.svg as chess_svg  # bound directly: on Streamlit Cloud the package attribute can be missing
 import pandas as pd
 import streamlit as st
 
@@ -30,7 +30,7 @@ def _engine_fn(engine: UciEngine):
 
 def _board(fen: str, colour: str, arrows=(), lastmove=None, size: int = 300) -> None:
     board = chess.Board(fen)
-    svg = chess.svg.board(board=board, arrows=list(arrows), lastmove=lastmove, size=size,
+    svg = chess_svg.board(board=board, arrows=list(arrows), lastmove=lastmove, size=size,
                           orientation=chess.WHITE if colour == "white" else chess.BLACK)
     st.markdown(f"<div style='display:flex;justify-content:center'>{svg}</div>", unsafe_allow_html=True)
 
@@ -49,9 +49,9 @@ def _fix(fix: repertoire.Fix, colour: str, key: str) -> None:
         mine = _move(fix.fen, fix.your_move) if fix.your_move else None
         best = _move(fix.fen, fix.best_move) if fix.best_move else None
         if mine and fix.kind == "error":
-            arrows.append(chess.svg.Arrow(mine.from_square, mine.to_square, color="#EF4444cc"))
+            arrows.append(chess_svg.Arrow(mine.from_square, mine.to_square, color="#EF4444cc"))
         if best:
-            arrows.append(chess.svg.Arrow(best.from_square, best.to_square, color="#22C55Ecc"))
+            arrows.append(chess_svg.Arrow(best.from_square, best.to_square, color="#22C55Ecc"))
         _board(fix.fen, colour, arrows, size=260)
     with c2:
         st.markdown(f"**{_ICON[fix.kind]} {_TITLE[fix.kind]}**")
