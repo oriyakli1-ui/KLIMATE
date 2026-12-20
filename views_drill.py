@@ -10,6 +10,7 @@ import streamlit as st
 import drill
 import llm
 import move_explain
+import persist
 import repertoire
 from ga import queue_event
 
@@ -20,15 +21,36 @@ def _today() -> int:
     return (dt.date.today() - EPOCH).days
 
 
-def _state() -> drill.State:
-    if "drill_state" not in st.session_state:
-        st.session_state["drill_state"] = drill.decode(st.query_params.get("rp", ""))
-    return st.session_state["drill_state"]
+def _state(username: str = "") -> drill.State:
+    state = st.session_state.get("drill_state")
+    if state is None:
+        state = st.session_state["drill_state"] = drill.decode(st.query_params.get("rp", ""))
+    if not state and username and not st.session_state.get("drill_restored"):
+        saved = persist.load(username)          # None on the first run; the browser's answer reruns the page
+        if saved:
+            st.session_state["drill_restored"] = True
+            state = drill.decode(saved)
+            _save(state)
+    return state
 
 
 def _save(state: drill.State) -> None:
     st.session_state["drill_state"] = state
     st.query_params["rp"] = drill.encode(state)
+
+
+def save_state(state: drill.State) -> None:
+    _save(state)
+
+
+def drill_flag(ids, username: str = "") -> drill.State:
+    """Today's state with ``ids`` moved to the front of the queue (positions missed in real games)."""
+    return drill.flag_due(_state(username), ids, _today())
+
+
+def preload(username: str) -> None:
+    """Restore saved progress early (the repertoire page calls this so a flag never overwrites it)."""
+    _state(username)
 
 
 def _board(card: drill.Card, arrows=()) -> None:
@@ -87,7 +109,9 @@ def render_drill(username: str) -> None:
         st.warning("No positions to train yet: play a few more games in your openings.")
         return
 
-    state, today = _state(), _today()
+    state, today = _state(username), _today()
+    if state:
+        persist.save(username, drill.encode(state))   # survives without a bookmark, in this browser
     sess = st.session_state.setdefault("drill_session", {"reviews": 0, "new": 0, "right": 0, "checked": None})
     openings = sorted({c.opening for c in cards}, key=lambda o: -max(c.priority for c in cards if c.opening == o))
     pick = st.selectbox("Opening", ["All my openings"] + openings, key="drill_opening")
@@ -110,7 +134,7 @@ def render_drill(username: str) -> None:
     if card is None:
         st.success(f"Done for today: {sess['right']} right of {sess['reviews'] + sess['new']} answered. "
                    "Come back tomorrow: short daily sessions are what make lines stick.")
-        st.caption("Your progress is kept in this page's address: bookmark it to continue tomorrow.")
+        st.caption("Your progress is saved in this browser (and in this page's address, if you want it on another device).")
         return
 
     side = "White" if card.colour == "white" else "Black"

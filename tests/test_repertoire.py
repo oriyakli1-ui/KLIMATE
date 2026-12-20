@@ -117,3 +117,10 @@ def test_top_fix_prefers_errors_then_frequency():
     rep = {"white": [sit([f_plan, f_err_small])], "black": [sit([f_err_big])]}
     assert repertoire.top_fix(rep)[1] is f_err_big
     assert repertoire.top_fix({"white": [], "black": []}) is None
+
+
+def test_first_move_error_is_worded_as_an_opening_switch():
+    f = repertoire.Fix("error", ["d4"], _fen("d4"), 21, 0.45, "e5", 0.95, "Nf6", 1.2)
+    assert "new opening" in repertoire._explain(f, "black")
+    g = repertoire.Fix("error", ["d4", "e5"], _fen("d4", "e5"), 61, 0.45, "c4", 0.34, "dxe5", 1.4)
+    assert "new opening" not in repertoire._explain(g, "white")

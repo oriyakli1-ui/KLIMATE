@@ -349,7 +349,7 @@ def _dashboard() -> None:
     )
 
     if page == "overview":
-        views_repertoire.render_top_fix_card(username)
+        views_repertoire.render_top_fix_card(username, views_repertoire.adherence_line(username, all_games))
         views_features.render_home_hero(st.session_state["enriched"], username, _tz())
         views_features.render_action_center(enriched_f, st.session_state["enriched"], username, _tz())
         render_overview_page(enriched_f, username)

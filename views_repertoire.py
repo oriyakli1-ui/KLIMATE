@@ -9,6 +9,7 @@ import pandas as pd
 import streamlit as st
 
 import analytics
+import adherence
 import move_explain
 import repertoire
 from ga import queue_event
@@ -105,7 +106,7 @@ def _situation(sit: repertoire.Situation, key: str) -> None:
         _line_player(sit, key)
 
 
-def render_top_fix_card(username: str) -> None:
+def render_top_fix_card(username: str, extra: str = "") -> None:
     """One line on the Overview pointing back to the main tool: the most valuable opening fix."""
     store = st.session_state.get("repertoire")
     if not store or store["user"] != username:
@@ -119,9 +120,58 @@ def render_top_fix_card(username: str) -> None:
         f"<div style='background:#1E293B;border-left:4px solid #06B6D4;border-radius:10px;padding:0.9rem 1.1rem;margin:0.4rem 0 1rem'>"
         f"<div style='color:#06B6D4;font-size:0.75rem;font-weight:700;letter-spacing:0.12em'>YOUR #1 OPENING FIX · AS {side.upper()}</div>"
         f"<div style='color:#F8FAFC;margin-top:0.3rem'>{html.escape(fix.text)}</div>"
-        f"<div style='color:#94A3B8;margin-top:0.3rem;font-size:0.85rem'>Full repertoire: 📚 Openings → My Repertoire</div></div>",
+        f"<div style='color:#94A3B8;margin-top:0.3rem;font-size:0.85rem'>{html.escape(extra)}"
+        f"{' ' if extra else ''}Full repertoire: 📚 Openings → My Repertoire</div></div>",
         unsafe_allow_html=True,
     )
+
+
+_STATUS_ICON = {"followed": "✅", "left": "↪️", "old_mistake": "❌", "outside": "·"}
+
+
+def _recent_games(games_df: pd.DataFrame, username: str, report) -> None:
+    """The closed loop: the latest games checked against the repertoire, deviations sent to training."""
+    import views_drill  # local import: views_drill imports this module's helpers indirectly
+
+    checks = adherence.check_games(games_df, username, report, last=20)
+    s = adherence.summary(checks)
+    st.markdown("#### 🔁 Your last 20 games vs your repertoire")
+    if not s["inside"]:
+        st.caption("None of your last 20 games entered these openings.")
+        return
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Stayed on your line", f"{s['followed']}/{s['inside']}")
+    c2.metric("Left the line", s["left"])
+    c3.metric("Repeated an old mistake", s["old_mistake"])
+    misses = [c for c in checks if c.status in ("left", "old_mistake")]
+    for c in misses[:6]:
+        when = pd.Timestamp(c.when).strftime("%d %b") if c.when is not None and not pd.isna(c.when) else ""
+        link = f" · [game]({c.url})" if c.url.startswith("http") else ""
+        side = "White" if c.colour == "white" else "Black"
+        st.markdown(f"{_STATUS_ICON[c.status]} **{when}** · {side} · {html.escape(c.opening)}  \n"
+                    f"{html.escape(adherence.sentence(c))}{link}")
+    if misses:
+        views_drill.preload(username)
+        ids = adherence.card_ids(misses)
+        if st.button(("🎯 Put this position first in today's training" if len(ids) == 1
+                                 else f"🎯 Put these {len(ids)} positions first in today's training"), key="rep_flag"):
+            views_drill.save_state(views_drill.drill_flag(ids, username))
+            queue_event("repertoire_flag_due", n=len(ids))
+            st.success("Done. Open 📚 Openings → Train My Repertoire: these positions come first today.")
+    else:
+        st.success("You stayed on your repertoire in every game that entered it. 👏")
+
+
+def adherence_line(username: str, games_df: pd.DataFrame) -> str:
+    """Short Overview line, empty when no repertoire is built yet."""
+    store = st.session_state.get("repertoire")
+    if not store or store["user"] != username:
+        return ""
+    s = adherence.summary(adherence.check_games(games_df, username, store["report"], last=20))
+    if not s["inside"]:
+        return ""
+    return (f"In your last 20 games you stayed on your repertoire {s['followed']} of {s['inside']} times"
+            + (f" and repeated an old mistake {s['old_mistake']} times." if s["old_mistake"] else "."))
 
 
 def job_key(username: str, games_df: pd.DataFrame) -> str:
@@ -167,6 +217,7 @@ def render_repertoire(games_df: pd.DataFrame, username: str) -> None:
         st.warning("Not enough games in any opening yet. Load more history or play a few more games.")
         return
     st.info("🎯 Next: **Train My Repertoire** (📚 Openings) drills these lines a few minutes a day, fixes first.")
+    _recent_games(games_df, username, report)
     tab_w, tab_b = st.tabs(["♔ As White", "♚ As Black"])
     for tab, colour in ((tab_w, "white"), (tab_b, "black")):
         with tab:

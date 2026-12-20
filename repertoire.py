@@ -246,7 +246,8 @@ def _explain(fix: Fix, colour: str) -> str:
             line = move_explain.line_text(board.fullmove_number, board.turn == chess.WHITE, [fix.your_move] + fix.refute)
             punish = f" The engine's answer: {line}, and {fix.cost}."
         return (f"After {where} you played {fix.your_move} in {fix.your_share:.0%} of {fix.games} games (score {fix.score:.0%}). "
-                f"It gives away about {fix.loss:.1f} pawns.{punish} Learn {fix.best_move} instead: {why}")
+                f"It gives away about {fix.loss:.1f} pawns.{punish} Learn {fix.best_move} instead: {why}"
+                + (f" This is a new opening for you: the training starts with its first moves." if len(fix.path) < 2 else ""))
     if fix.kind == "inconsistent":
         same = fix.best_move == fix.your_move
         why = move_explain.sentence(fix.best_move, move_explain.facts(fix.path, fix.best_move))

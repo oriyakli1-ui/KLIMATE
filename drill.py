@@ -174,6 +174,15 @@ def todays_queue(cards: List[Card], state: State, today: int, done_today: int = 
     return older + new + missed_today
 
 
+def flag_due(state: State, ids, today: int) -> State:
+    """Bring positions the player just got wrong in a real game to the front of today's queue."""
+    out = dict(state)
+    for cid in ids:
+        if out.get(cid, (0, -1))[1] != today:       # not already reviewed today
+            out[cid] = (0, today - 1)
+    return out
+
+
 def grade(state: State, card: Card, correct: bool, today: int) -> State:
     box = state.get(card.id, (0, today))[0]
     seen = card.id in state
