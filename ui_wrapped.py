@@ -63,7 +63,7 @@ def render_wrapped_card(username: str, ratings: dict, enriched, raw_games, timez
 ⚡ Prime time: {wrapped['prime_time']}
 ♟️ Plays like (for fun): {wrapped['gm_match']}
 
-Discover your own chess psychology and blind spots: {app_url}
+Build your own opening repertoire from your games: {app_url}
 
 #Klimate #Chess
 """

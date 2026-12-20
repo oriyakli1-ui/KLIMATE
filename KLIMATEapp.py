@@ -1,4 +1,4 @@
-"""Klimate: chess psychology analytics. Streamlit entry point (routing only).
+"""Klimate: your personal chess opening repertoire, built from your own games. Streamlit entry point (routing only).
 
 Run with:  streamlit run KLIMATEapp.py
 Page code lives in ui_*.py and views_*.py; analysis code in insights.py, analysis.py, ledger.py and friends.
@@ -403,8 +403,8 @@ def _dashboard() -> None:
 def main() -> None:
     st.set_page_config(menu_items={"Get help": "https://github.com/oriyakli1-ui/KLIMATE#readme",
                                    "Report a bug": "https://github.com/oriyakli1-ui/KLIMATE/issues",
-                                   "About": "Klimate measures what your chess habits cost you in rating points, from your public Chess.com games. Free and private."},
-                       page_title="Klimate", page_icon="♟️", layout="wide")
+                                   "About": "Klimate builds your personal opening repertoire from your own public Chess.com or Lichess games, shows where it leaks points and trains it with spaced repetition. Free and private."},
+                       page_title="Klimate", page_icon="icon.png", layout="wide")
     inject_ga()
     inject_seo()
     flush_ga_events()  # events queued by a run that ended in st.rerun()

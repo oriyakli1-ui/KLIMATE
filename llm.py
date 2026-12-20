@@ -13,7 +13,7 @@ import streamlit as st
 
 GEMINI_MODEL = "gemini-2.5-flash-lite"      # about 3x cheaper than flash; plenty for 2-3 sentence answers
 GROQ_MODEL = "llama-3.3-70b-versatile"
-SYSTEM_PROMPT = "You are an elite chess psychology coach. Be concise, practical and encouraging."
+SYSTEM_PROMPT = "You are an expert chess coach for club players. Be concise, practical and encouraging."
 UNAVAILABLE_MESSAGE = "AI Coach is currently resting. Please try again in a minute."
 LIMIT_MESSAGE = "The AI explanation limit for this visit is reached. The built-in explanation above is always available."
 DAILY_LIMIT = int(os.environ.get("KLIMATE_AI_DAILY_LIMIT", "300"))   # fresh (uncached) model calls per day, whole app
